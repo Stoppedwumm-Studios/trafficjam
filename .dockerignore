@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!shared/
+!shared/src/
+!shared/src/main/
+!shared/src/main/java/
+!shared/src/main/java/**
+!server/
+!server/src/
+!server/src/main/
+!server/src/main/java/
+!server/src/main/java/**
+!agent/
+!agent/src/
+!agent/src/main/
+!agent/src/main/java/
+!agent/src/main/java/**

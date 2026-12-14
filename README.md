@@ -75,3 +75,17 @@ For TLS, set CONTROL_TLS=true on the coordinator and agents. Supply a server cer
 ```sh
 ./gradlew test
 ```
+
+## Docker Compose HTTP demo
+
+Start one coordinator, three HTTP backends and three agents:
+
+```sh
+docker compose up --build -d
+docker compose run --rm smoke
+curl -i http://localhost:8080/
+```
+
+The automated smoke test verifies HTTP forwarding, backend distribution,
+binary POST echo and persistent TCP connection affinity. See
+[demo/README.md](demo/README.md) for failover, recovery and cleanup.
