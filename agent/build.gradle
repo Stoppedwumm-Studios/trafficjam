@@ -1,0 +1,15 @@
+plugins {
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':shared')
+}
+
+application {
+    mainClass = 'net.stoppedwumm.trfj.agent.Main'
+}
