@@ -9,7 +9,8 @@ public class Messages {
         REGISTER,
         SHUTDOWN,
         PASSWORD_PLEASE,
-        PASSWORD
+        PASSWORD,
+        WHAT_IS_YOUR_ID,
     }
 
     public enum Misc {
@@ -28,6 +29,8 @@ public class Messages {
         ACTION_NOT_ALLOWED, // response to any action that is not allowed, such as sending a message when the client is not registered
         ASSIGNED_ID, // response at any point when the server decides to reassign the client's ID.
         ON_HOLD, // this puts the socket object in the server into the low priority stack. If an message gets send, it gets moved back to the high priority stack. This is useful for when a client is not doing anything and the server wants to free up resources for other clients. The client can be moved back to the high priority stack by sending a message to the server.
-        BUSY // this is sent when the server is too busy to handle the request. The client should try again later.
+        BUSY, // this is sent when the server is too busy to handle the request. The client should try again later.
+        MY_ID, // response to WHAT_IS_YOUR_ID
+        IM_NEW, // response to WHAT_IS_YOUR_ID when the server has not assigned an ID yet.
     }
 }

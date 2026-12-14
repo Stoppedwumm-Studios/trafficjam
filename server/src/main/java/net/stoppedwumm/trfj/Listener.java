@@ -4,11 +4,14 @@ import java.util.logging.*;
 import java.lang.invoke.MethodHandles;
 import java.net.*;
 import net.stoppedwumm.trfj.shared.*;
+import net.stoppedwumm.trfj.conf.ServerConfig;
+import net.stoppedwumm.trfj.nodes.Node;
 
 public class Listener {
     private static final Logger logger = Logger.getLogger(MethodHandles.lookup().lookupClass().getName());
-    public static Socket[] queue = new Socket[10];
-    public static Socket[] onHold = new Socket[100];
+    public static Socket[] queue = new Socket[ServerConfig.MAX_CONNECTIONS];
+    public static Socket[] onHold = new Socket[ServerConfig.MAX_ON_HOLD_CONNECTIONS];
+    public static Node[] nodes = new Node[ServerConfig.MAX_CONNECTIONS + ServerConfig.MAX_ON_HOLD_CONNECTIONS];
 
     public static void addToQueue(Socket socket) {
         for (int i = 0; i < queue.length; i++) {
@@ -50,19 +53,29 @@ public class Listener {
         try (
             socket;
             var output = socket.getOutputStream();
+            var input = socket.getInputStream()
         ) {
-            // wait for HI message from the client
+            // ask id first
+            output.write(Messages.Questions.WHAT_IS_YOUR_ID.name().getBytes());
+            output.flush();
             byte[] buffer = new byte[1024];
-            int bytesRead = socket.getInputStream().read(buffer);
+            int bytesRead = input.read(buffer);
             String message = new String(buffer, 0, bytesRead);
-            if (message.equals(Messages.Questions.HI.name())) {
-                logger.info("Received HI message from client");
-                output.write(Messages.Responses.GDAY.name().getBytes());
+            // process the id
+            if (message.equals(Messages.Responses.MY_ID.name())) {
+                // the client has an id, we can continue
+                logger.info("Client has an ID, continuing");
+            } else if (message.equals(Messages.Responses.IM_NEW.name())) {
+                // the client does not have an id, we need to assign one
+                logger.info("Client is new, assigning ID");
+                output.write(Messages.Responses.ASSIGNED_ID.name().getBytes());
                 output.flush();
             } else {
-                logger.warning("Received unexpected message from client: " + message);
+                // the client sent an unexpected response, disconnect
+                logger.warning("Client sent unexpected response: " + message);
                 output.write(Messages.Responses.ACTION_NOT_ALLOWED.name().getBytes());
                 output.flush();
+                return;
             }
         } catch (Exception e) {
             logger.severe("Error handling socket connection: " + e.getMessage());

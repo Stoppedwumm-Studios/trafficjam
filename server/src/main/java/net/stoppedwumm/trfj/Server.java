@@ -30,7 +30,6 @@ public class Server {
             logger.severe("Failed to create server socket on port " + port + ": " + e.getMessage());
             return;
         }
-        logger.info("hi!");
         return;
     }
 }
