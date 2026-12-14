@@ -1,35 +1,78 @@
 package net.stoppedwumm.trfj;
 
-import java.util.List;
-import java.util.logging.*;
-import java.lang.invoke.MethodHandles;
+import java.io.*;
 import java.net.*;
+import java.time.Duration;
+import java.util.concurrent.Semaphore;
+import java.util.logging.Logger;
+import javax.net.ssl.SSLServerSocketFactory;
+import net.stoppedwumm.trfj.conf.ServerConfig;
+import net.stoppedwumm.trfj.nodes.NodeRegistry;
+import net.stoppedwumm.trfj.shared.Registration;
 
-public class Server {
-    private static final Logger logger = Logger.getLogger(MethodHandles.lookup().lookupClass().getName());
-    public static ServerSocket serverSocket;
-    public static void main(String[] args) {
-        int port = 8080;
-        try {
-            serverSocket = new ServerSocket(port);
-            // start a new thread to listen for incoming connections
-            new Thread(() -> {
-                while (true) {
-                    try {
-                        Socket socket = serverSocket.accept();
-                        logger.info("Accepted connection from " + socket.getInetAddress());
-                        // add the socket to the queue
-                        Listener.addToQueue(socket);
-                    } catch (Exception e) {
-                        logger.severe("Failed to accept connection: " + e.getMessage());
-                    }
+public final class Server {
+    private static final Logger LOG = Logger.getLogger(Server.class.getName());
+
+    public static void main(String[] args) throws IOException {
+        ServerConfig config = ServerConfig.load(args);
+        NodeRegistry nodes = new NodeRegistry(Duration.ofSeconds(config.heartbeatTtlSeconds()), Duration.ofSeconds(2));
+        Listener listener = new Listener(nodes, config.connectTimeoutMs());
+        try (ServerSocket data = new ServerSocket();
+             ServerSocket control = config.controlTls()
+                    ? SSLServerSocketFactory.getDefault().createServerSocket() : new ServerSocket()) {
+            data.bind(new InetSocketAddress(config.bind(), config.port()));
+            control.bind(new InetSocketAddress(config.controlBind(), config.controlPort()));
+            LOG.info("TCP data listener: " + data.getLocalSocketAddress()
+                    + "; agent control: " + control.getLocalSocketAddress());
+            if (!config.controlTls() && !control.getInetAddress().isLoopbackAddress()) {
+                LOG.warning("Control TLS disabled. Use only a trusted private network or encrypted VPN.");
+            }
+
+            Thread.startVirtualThread(() -> {
+                try {
+                    accept(control, config.maxControlConnections(), socket -> register(socket, config, nodes));
+                } catch (IOException e) {
+                    LOG.severe("Control listener stopped: " + e.getMessage());
+                    try { data.close(); } catch (IOException ignored) {}
                 }
-            }).start();
-            Listener.mainThread();
-        } catch (Exception e) {
-            logger.severe("Failed to create server socket on port " + port + ": " + e.getMessage());
-            return;
+            });
+            accept(data, config.maxConnections(), listener::handle);
         }
-        return;
+    }
+
+    private static void register(Socket socket, ServerConfig config, NodeRegistry nodes) {
+        try (socket) {
+            socket.setSoTimeout(5000);
+            var in = new DataInputStream(socket.getInputStream());
+            var out = new DataOutputStream(socket.getOutputStream());
+            Registration registration = Registration.read(in, config.token());
+            var endpoint = registration.endpoint(socket.getInetAddress());
+            nodes.register(registration.id(), endpoint);
+            out.writeBoolean(true);
+            out.flush();
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.fine("Rejected agent registration: " + e.getMessage());
+        }
+    }
+
+    private static void accept(ServerSocket server, int limit, java.util.function.Consumer<Socket> handler)
+            throws IOException {
+        Semaphore slots = new Semaphore(limit);
+        while (!server.isClosed()) {
+            Socket socket = server.accept();
+            if (!slots.tryAcquire()) {
+                socket.close();
+                continue;
+            }
+            Thread.startVirtualThread(() -> {
+                try (socket) {
+                    handler.accept(socket);
+                } catch (IOException e) {
+                    LOG.fine(e.getMessage());
+                } finally {
+                    slots.release();
+                }
+            });
+        }
     }
 }
