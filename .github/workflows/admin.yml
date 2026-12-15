@@ -1,0 +1,19 @@
+name: Java build and admin integration
+on:
+  push:
+  pull_request:
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and test same-port management
+        run: bash demo/test-admin.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trafficjam-admin
+          path: build/admin-integration/trafficjam-admin.jar

@@ -17,6 +17,8 @@ public final class Server {
         ServerConfig config = ServerConfig.load(args);
         NodeRegistry nodes = new NodeRegistry(Duration.ofSeconds(config.heartbeatTtlSeconds()), Duration.ofSeconds(2));
         Listener listener = new Listener(nodes, config.connectTimeoutMs());
+        AdminServer admin = AdminServer.load(args, listener, nodes, config);
+        if (admin != null) LOG.info("Password-protected TLS management enabled on the data port");
         try (ServerSocket data = new ServerSocket();
              ServerSocket control = config.controlTls()
                     ? SSLServerSocketFactory.getDefault().createServerSocket() : new ServerSocket()) {
@@ -36,7 +38,7 @@ public final class Server {
                     try { data.close(); } catch (IOException ignored) {}
                 }
             });
-            accept(data, config.maxConnections(), listener::handle);
+            accept(data, config.maxConnections(), admin == null ? listener::handle : admin::dispatch);
         }
     }
 

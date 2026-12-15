@@ -1,0 +1,9 @@
+# Optional management overlay for the local demo.
+services:
+  coordinator:
+    environment:
+      TRAFFICJAM_ADMIN_PASSWORD: "${TRAFFICJAM_ADMIN_PASSWORD:?set management password}"
+      TRAFFICJAM_ADMIN_KEYSTORE: /management/admin.p12
+      TRAFFICJAM_ADMIN_KEYSTORE_PASSWORD: "${TRAFFICJAM_ADMIN_KEYSTORE_PASSWORD:?set keystore password}"
+    volumes:
+      - ./management/admin.p12:/management/admin.p12:ro

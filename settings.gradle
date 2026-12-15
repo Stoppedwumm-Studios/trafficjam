@@ -11,4 +11,4 @@ plugins {
 }
 
 rootProject.name = 'trafficjam'
-include('server', 'shared', 'agent')
+include('server', 'shared', 'agent', 'admin')

@@ -89,3 +89,86 @@ curl -i http://localhost:8080/
 The automated smoke test verifies HTTP forwarding, backend distribution,
 binary POST echo and persistent TCP connection affinity. See
 [demo/README.md](demo/README.md) for failover, recovery and cleanup.
+
+## Same-port administration
+
+The optional management interface uses the **normal load balancer TCP port** (8080 by default).
+A reserved binary prefix identifies management connections, followed by TLS and password
+authentication. Other connections are proxied with all inspected bytes replayed.
+Management is disabled by default; setting a password requires a PKCS#12 TLS key store.
+
+### Configure the coordinator
+
+For a local test, create a certificate (for production use a certificate matching your
+coordinator hostname and trust it on the client):
+
+```sh
+mkdir -p management
+keytool -genkeypair -alias trafficjam -keyalg RSA -keysize 2048 \
+  -storetype PKCS12 -keystore management/admin.p12 \
+  -dname CN=localhost -ext SAN=dns:localhost,ip:127.0.0.1 -validity 365
+keytool -exportcert -rfc -alias trafficjam -keystore management/admin.p12 -file management/admin.crt
+keytool -importcert -alias trafficjam -file management/admin.crt -storetype PKCS12 -keystore management/trust.p12
+```
+
+Set the following environment variables on the coordinator (use actual strong secrets,
+not the placeholders):
+
+```sh
+export TRAFFICJAM_ADMIN_PASSWORD='your-long-management-password'
+export TRAFFICJAM_ADMIN_KEYSTORE=management/admin.p12
+export TRAFFICJAM_ADMIN_KEYSTORE_PASSWORD='your-keystore-password'
+```
+
+Alternatively set ADMIN_PASSWORD, ADMIN_KEYSTORE and ADMIN_KEYSTORE_PASSWORD in the
+coordinator properties file, protected from other users. The admin password is separate
+from the agent registration token. Restart the coordinator to change it.
+
+For the local Docker demo, use the overlay (the runtime UID 10001 must be able to read
+the mounted key store; grant read access specifically to that UID):
+
+```sh
+docker compose -f compose.yaml -f compose.admin.yaml up --build -d
+```
+
+### Build and connect with the standalone TUI
+
+```sh
+./gradlew :admin:jar
+java -Djavax.net.ssl.trustStore=management/trust.p12 \
+     -jar admin/build/libs/trafficjam-admin.jar localhost 8080
+```
+
+If using a private CA, import the CA into the trust store instead of the leaf certificate.
+Use the standard JVM trust store password property if required. The client verifies the
+server certificate and hostname. The interactive password prompt does not echo.
+The TUI is a standalone Java 21 JAR, also published as a GitHub Actions build artifact.
+
+The menu exposes:
+- Coordinator and node status, heartbeat age, active connections and per-node connection counts.
+- Total data connections, successful backend connects, failures, and bytes in both directions.
+- Runtime settings: least-connections or round-robin, connect timeout, heartbeat TTL, pause/resume.
+- Drain or enable a node without interrupting its existing connections.
+
+Runtime changes, drain flags, and counters are in-memory and reset on restart.
+Node counters reset if a node expires or changes endpoint. The status REGISTERED means
+the agent heartbeat is current, not that application health has been probed.
+Connections already established continue during draining or pausing.
+
+For scripts, use the same Java command with `--command stats`, `--command status`,
+`--command settings`, `--command set algorithm round-robin`, or
+`--command drain node-1`. Supply TRAFFICJAM_ADMIN_PASSWORD in the client environment
+for non-interactive use; avoid placing secrets in command-line arguments.
+
+Management reserves one 16-byte prefix when enabled. Nonmatching TCP clients retain all
+their bytes. Server-first protocols may experience up to ADMIN_SNIFF_MS (default 200ms)
+of initial delay. A client sending the reserved prefix is always treated as management.
+Management sessions share the data-port connection limit, are capped at eight, and
+have TLS/authentication and idle timeouts. Use a strong unique password and restrict
+network access when feasible; this is not a separate management network.
+
+Run the local integration test (JDK 21, Python 3 and curl required):
+
+```sh
+bash demo/test-admin.sh
+```

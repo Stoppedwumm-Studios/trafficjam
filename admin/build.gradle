@@ -1,0 +1,18 @@
+plugins {
+    id 'application'
+}
+dependencies {
+    implementation project(':shared')
+}
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+application {
+    mainClass = 'net.stoppedwumm.trfj.admin.Main'
+}
+tasks.named('jar') {
+    archiveFileName = 'trafficjam-admin.jar'
+    manifest { attributes 'Main-Class': application.mainClass.get() }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+}

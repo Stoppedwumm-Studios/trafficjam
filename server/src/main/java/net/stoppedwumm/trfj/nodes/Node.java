@@ -10,6 +10,8 @@ public final class Node {
     long failedAt;
     boolean failed;
     int active;
+    long successful;
+    long failures;
 
     Node(String id, InetSocketAddress endpoint, long now) {
         this.id = id;

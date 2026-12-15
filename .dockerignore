@@ -15,3 +15,9 @@
 !agent/src/main/
 !agent/src/main/java/
 !agent/src/main/java/**
+
+!admin/
+!admin/src/
+!admin/src/main/
+!admin/src/main/java/
+!admin/src/main/java/**
